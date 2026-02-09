@@ -1,5 +1,14 @@
+# Python
 venv/
 __pycache__/
 *.pyc
+
+# Configurações e Segredos
 .env
-.DS_Store
+
+# Banco de Dados Local
+users.db
+chat_history.json
+
+# Streamlit
+.streamlit/

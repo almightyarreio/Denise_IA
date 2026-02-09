@@ -1,22 +1,54 @@
 # src/memory.py
+import sqlite3
 import streamlit as st
 
 class DeniseMemory:
-    def __init__(self):
-        # Se não existir histórico na sessão, cria um vazio
-        if "history" not in st.session_state:
-            st.session_state.history = []
+    def __init__(self, username, db_path="users.db"):
+        self.db_path = db_path
+        self.username = username
+        self._create_table()
+        
+        # Carregamos o histórico do banco de dados para a sessão do Streamlit
+        if f"history_{self.username}" not in st.session_state:
+            st.session_state[f"history_{self.username}"] = self._load_from_db()
+
+    def _create_table(self):
+        """Cria a tabela de mensagens se não existir."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT,
+                    role TEXT,
+                    content TEXT,
+                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+    def _load_from_db(self):
+        """Carrega apenas as mensagens do utilizador logado."""
+        with sqlite3.connect(self.db_path) as conn:
+            cursor = conn.execute(
+                "SELECT role, content FROM messages WHERE username = ? ORDER BY timestamp ASC",
+                (self.username,)
+            )
+            return [{"role": row[0], "content": row[1]} for row in cursor.fetchall()]
 
     def add(self, role, content):
-        st.session_state.history.append({"role": role, "content": content})
+        """Guarda a mensagem no banco de dados e na sessão."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "INSERT INTO messages (username, role, content) VALUES (?, ?, ?)",
+                (self.username, role, content)
+            )
+        st.session_state[f"history_{self.username}"].append({"role": role, "content": content})
 
     def get_all(self):
-        return st.session_state.history
+        """Retorna o histórico da sessão atual."""
+        return st.session_state[f"history_{self.username}"]
 
-    def get_context(self, limit=5):
-        """Retorna as últimas mensagens formatadas para ajudar o cérebro."""
-        recent = st.session_state.history[-limit:]
-        return "\n".join([f"{m['role']}: {m['content']}" for m in recent])
-    
     def clear(self):
-        st.session_state.history = []
+        """Apaga o histórico do utilizador no banco de dados."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("DELETE FROM messages WHERE username = ?", (self.username,))
+        st.session_state[f"history_{self.username}"] = []
